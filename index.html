@@ -42,6 +42,7 @@ input[type=range]{width:46%;accent-color:var(--or)}
 #stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 video.mir{transform:scaleX(-1)}
+#cam{transition:filter .8s,opacity .8s}#cam.talk{filter:brightness(.45) blur(3px) saturate(.7)}
 #nocam{position:absolute;inset:0;display:grid;place-items:center;color:#C9B6A3;text-align:center;padding:40px;font-size:15px;background:#1E1712}
 #band{position:absolute;left:0;right:0;top:0;overflow:hidden;padding-top:env(safe-area-inset-top)}
 #band::before{content:"";position:absolute;inset:0;background:rgba(20,14,10,var(--dim,.55))}
@@ -89,6 +90,7 @@ video.mir{transform:scaleX(-1)}
     <div class="row"><span>대본 칸 높이<small>낮을수록 시선이 렌즈에 가까워요</small></span><input type="range" id="height" min="20" max="70" step="5"><b class="val" id="heightV"></b></div>
     <div class="row"><span>대본 칸 어둡기</span><input type="range" id="dim" min="0" max="90" step="5"><b class="val" id="dimV"></b></div>
     <div class="row"><span>말하면 따라 올라가기<small>내 목소리를 알아듣고 다음 읽을 줄을 가운데로 올려요 (끄면 일정 속도로 흐름)</small></span><input type="checkbox" class="sw" id="voice"></div>
+    <div class="row"><span>말할 땐 화면 흐리게<small>말하는 동안 카메라 화면은 흐리게, 3초 넘게 멈추면 밝게 돌아와 확인할 수 있어요 (녹화 영상은 그대로)</small></span><input type="checkbox" class="sw" id="talkdim"></div>
     <div class="row"><span>내 얼굴 거울처럼 보기</span><input type="checkbox" class="sw" id="mirror"></div>
     <div class="row"><span>대본 좌우 뒤집기<small>반사 유리 프롬프터에 올릴 때만</small></span><input type="checkbox" class="sw" id="flip"></div>
     <div class="row"><span>시작 전 3초 세기</span><input type="checkbox" class="sw" id="count3"></div>
@@ -127,12 +129,12 @@ video.mir{transform:scaleX(-1)}
 {
 const $=id=>document.getElementById(id);
 const KEY='ryusabu-prompter';
-const def={script:'',size:40,speed:6,height:40,dim:55,mirror:true,flip:false,count3:true,voice:true};
+const def={script:'',size:40,speed:6,height:40,dim:55,mirror:true,flip:false,count3:true,voice:true,talkdim:true};
 let S=def;
 try{S=Object.assign({},def,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
-const ta=$('script'),fields=['size','speed','height','dim'],toggles=['mirror','flip','count3','voice'];
+const ta=$('script'),fields=['size','speed','height','dim'],toggles=['mirror','flip','count3','voice','talkdim'];
 ta.value=S.script;
 const showCount=()=>{$('count').textContent=ta.value.replace(/\s/g,'').length.toLocaleString()+'자 · 약 '+Math.max(1,Math.round(ta.value.replace(/\s/g,'').length/300))+'분 분량'};
 ta.addEventListener('input',()=>{S.script=ta.value;save();showCount()});showCount();
@@ -200,12 +202,26 @@ function showMic(t,on){const m=$('mic');m.textContent=t;m.classList.toggle('on',
 function listen(){
   if(!SR)return;want=true;if(sr)return;
   sr=new SR();sr.lang='ko-KR';sr.continuous=true;sr.interimResults=true;
-  sr.onresult=e=>{let t='';for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;showMic('🎤 '+t.slice(-24),true);follow(t)};
+  sr.onresult=e=>{heardAt=performance.now();let t='';for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;showMic('🎤 '+t.slice(-24),true);follow(t)};
   sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;voiceOn=false;showMic('마이크·음성 인식이 막혀 있어 일정 속도로 흘러요',false);draw()}};
   sr.onend=()=>{sr=null;if(want&&voiceOn)setTimeout(listen,200)};
   try{sr.start();showMic('🎤 듣는 중… 읽기 시작하세요',true)}catch(e){sr=null}
 }
 function unlisten(){want=false;if(sr){try{sr.stop()}catch(e){}sr=null}if(voiceOn)showMic('⏸ 멈춤 · 화면을 누르면 다시 들어요',false)}
+
+// 말하는 동안 화면 흐리게
+let actx=null,an=null,srcN=null,heardAt=-1e9,lvT=0,buf=null;
+function startLevel(){
+  stopLevel();
+  try{if(actx&&stream&&stream.getAudioTracks().length){srcN=actx.createMediaStreamSource(stream);an=actx.createAnalyser();an.fftSize=1024;srcN.connect(an);buf=new Float32Array(an.fftSize)}}catch(e){an=null}
+  lvT=setInterval(()=>{
+    const now=performance.now();
+    if(an){an.getFloatTimeDomainData(buf);let q=0;for(const v of buf)q+=v*v;if(Math.sqrt(q/buf.length)>0.02)heardAt=now}
+    const talking=S.talkdim&&playing&&now-heardAt<3000;
+    $('cam').classList.toggle('talk',talking);
+  },150);
+}
+function stopLevel(){clearInterval(lvT);try{srcN&&srcN.disconnect()}catch(e){}srcN=null;an=null;$('cam').classList.remove('talk')}
 let cdT=0;
 function startPlay(){
   if(playing){setPlay(false);return}
@@ -229,6 +245,7 @@ async function openCam(){
 function closeCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 
 $('start').onclick=async()=>{
+  try{if(!actx&&(window.AudioContext||window.webkitAudioContext))actx=new(window.AudioContext||window.webkitAudioContext)();actx&&actx.resume()}catch(e){}
   buildWords(S.script.trim()||'대본을 먼저 붙여 넣어 주세요.');
   voiceOn=S.voice&&!!SR;
   $('setup').classList.add('hide');$('stage').classList.remove('hide');
@@ -236,10 +253,11 @@ $('start').onclick=async()=>{
   try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch(e){}
   try{if('wakeLock'in navigator)window._wl=await navigator.wakeLock.request('screen')}catch(e){}
   await openCam();
+  startLevel();
   if(S.voice&&!SR)showMic('이 브라우저는 음성 인식이 안 돼서 일정 속도로 흘러요',false);
   cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick);
 };
-$('back').onclick=()=>{unlisten();$('mic').classList.add('hide');if(rec&&rec.state==='recording')rec.stop();setPlay(false);clearInterval(cdT);$('cd').classList.add('hide');cancelAnimationFrame(raf);closeCam();
+$('back').onclick=()=>{unlisten();$('mic').classList.add('hide');stopLevel();if(rec&&rec.state==='recording')rec.stop();setPlay(false);clearInterval(cdT);$('cd').classList.add('hide');cancelAnimationFrame(raf);closeCam();
   try{window._wl&&window._wl.release()}catch(e){}try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
   $('stage').classList.add('hide');$('setup').classList.remove('hide')};
 $('play').onclick=e=>{e.stopPropagation();startPlay()};
