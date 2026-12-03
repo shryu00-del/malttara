@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1E1712">
+<title>류사부 프롬프터</title>
+<style>
+/* VOICE 차분한 촬영 도구 / IDEA 카메라 렌즈 바로 아래 대본 띠 / PICTURE 내 얼굴(전면 카메라)이 화면 전체
+   COLOUR 크림·다크브라운·에르메스 오렌지 포인트 / TYPE Pretendard 계열 시스템 글꼴, 대본은 크게
+   LAYOUT 준비 화면 한 칸 → 촬영 화면(위 대본·아래 카메라·맨 아래 버튼 줄) */
+:root{--bg:#F6EFE3;--card:#FFFBF4;--ink:#3B2A20;--sub:#7A6656;--line:#E6D9C6;--or:#E8661E;--or2:#B84A0C;--pale:#FBE9DC;--tan:#B88A5A}
+@media(prefers-color-scheme:dark){:root{--bg:#1E1712;--card:#2A211A;--ink:#F3E9DC;--sub:#C9B6A3;--line:#45372C;--or:#F07A35;--or2:#B84A0C;--pale:#3A2A1E}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+button,select,textarea,input{font:inherit;color:inherit}
+.hide{display:none!important}
+
+/* 준비 화면 */
+#setup{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.1;margin:8px 0 4px}
+.lead{color:var(--sub);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label.t{display:block;font-weight:600;margin-bottom:8px}
+textarea{width:100%;min-height:38vh;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:16px;line-height:1.6;resize:vertical}
+textarea:focus,button:focus-visible,input:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:0}
+.row span small{display:block;color:var(--sub);font-size:13px}
+input[type=range]{width:46%;accent-color:var(--or)}
+.val{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums;color:var(--sub)}
+.sw{appearance:none;width:52px;height:30px;border-radius:30px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:.2s}
+.sw:checked{background:var(--or)}.sw:checked::after{left:25px}
+.go{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--or2);color:#fff;font-size:19px;font-weight:700;cursor:pointer}
+.ghost{background:none;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer;color:var(--sub)}
+.note{font-size:13px;color:var(--sub);margin-top:10px}
+.meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px;color:var(--sub)}
+
+/* 촬영 화면 */
+#stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+video.mir{transform:scaleX(-1)}
+#nocam{position:absolute;inset:0;display:grid;place-items:center;color:#C9B6A3;text-align:center;padding:40px;font-size:15px;background:#1E1712}
+#band{position:absolute;left:0;right:0;top:0;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#band::before{content:"";position:absolute;inset:0;background:rgba(20,14,10,var(--dim,.55))}
+#scroller{position:absolute;left:0;right:0;top:0;padding:0 6vw;will-change:transform}
+#txt{color:#fff;font-weight:600;line-height:1.45;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;text-shadow:0 1px 3px #000a}
+#txt.flip{transform:scaleX(-1)}
+#mark{position:absolute;left:0;right:0;height:0;border-top:2px solid rgba(240,122,53,.9);pointer-events:none}
+#mark::before{content:"";position:absolute;left:6px;top:-8px;border:7px solid transparent;border-left:10px solid #F07A35}
+#band::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(transparent,rgba(20,14,10,var(--dim,.55)));pointer-events:none}
+#cd{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:800;color:#fff;text-shadow:0 4px 20px #000;pointer-events:none}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 10px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.65))}
+#bar button{min-width:46px;height:46px;border-radius:23px;border:0;background:rgba(42,33,26,.82);color:#F3E9DC;font-size:15px;font-weight:600;padding:0 12px;cursor:pointer}
+#bar .main{background:#B84A0C;color:#fff;min-width:64px}
+#rec.on{background:#C62828;color:#fff}
+#info{position:absolute;right:10px;bottom:84px;color:#F3E9DC;font-size:13px;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:12px;font-variant-numeric:tabular-nums}
+#recdot{position:absolute;left:12px;bottom:88px;color:#fff;font-size:13px;background:#C62828;padding:4px 10px;border-radius:12px}
+#bar.fade{opacity:.15;transition:opacity .6s}
+#saved{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.7);padding:24px}
+#saved .card{max-width:420px;width:100%;text-align:center}
+#saved video{position:static;width:100%;height:auto;max-height:40vh;border-radius:10px;background:#000;margin-bottom:12px}
+#saved .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#saved a,#saved button{flex:1 1 40%;min-height:46px;border-radius:12px;display:grid;place-items:center;text-decoration:none;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+#saved a.p{background:#B84A0C;color:#fff;border:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="setup">
+  <h1>류사부 프롬프터</h1>
+  <p class="lead">전면 카메라로 내 얼굴을 보면서, 렌즈 바로 아래에 대본이 흘러갑니다.</p>
+
+  <div class="card">
+    <label class="t" for="script">대본</label>
+    <textarea id="script" placeholder="여기에 대본을 붙여 넣으세요.&#10;&#10;빈 줄을 넣으면 문단이 나뉘어 읽기 편해요."></textarea>
+    <div class="meta"><span id="count">0자</span><button class="ghost" id="clear" type="button">지우기</button></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span>글자 크기</span><input type="range" id="size" min="20" max="72" step="2"><b class="val" id="sizeV"></b></div>
+    <div class="row"><span>흐르는 속도<small>촬영 중에도 − + 로 바꿀 수 있어요</small></span><input type="range" id="speed" min="1" max="20" step="1"><b class="val" id="speedV"></b></div>
+    <div class="row"><span>대본 칸 높이<small>낮을수록 시선이 렌즈에 가까워요</small></span><input type="range" id="height" min="20" max="70" step="5"><b class="val" id="heightV"></b></div>
+    <div class="row"><span>대본 칸 어둡기</span><input type="range" id="dim" min="0" max="90" step="5"><b class="val" id="dimV"></b></div>
+    <div class="row"><span>내 얼굴 거울처럼 보기</span><input type="checkbox" class="sw" id="mirror"></div>
+    <div class="row"><span>대본 좌우 뒤집기<small>반사 유리 프롬프터에 올릴 때만</small></span><input type="checkbox" class="sw" id="flip"></div>
+    <div class="row"><span>시작 전 3초 세기</span><input type="checkbox" class="sw" id="count3"></div>
+  </div>
+
+  <button class="go" id="start" type="button">카메라 켜고 시작</button>
+  <p class="note">화면을 한 번 누르면 멈춤·다시 흐름, 위아래로 밀면 대본 위치를 옮깁니다. ● 녹화를 누르면 이 화면 그대로(대본 없이 얼굴만) 영상이 저장돼요. 대본과 설정은 이 휴대폰에만 저장됩니다.</p>
+</section>
+
+<section id="stage" class="hide">
+  <video id="cam" playsinline autoplay muted></video>
+  <div id="nocam" class="hide"></div>
+  <div id="band"><div id="scroller"><div id="txt"></div></div><div id="mark"></div></div>
+  <div id="cd" class="hide"></div>
+  <div id="recdot" class="hide">● 녹화 0:00</div>
+  <div id="info"></div>
+  <div id="bar">
+    <button id="back" type="button" aria-label="나가기">✕</button>
+    <button id="top" type="button" aria-label="처음으로">⏮</button>
+    <button id="slow" type="button" aria-label="느리게">−</button>
+    <button id="play" class="main" type="button">▶</button>
+    <button id="fast" type="button" aria-label="빠르게">+</button>
+    <button id="small" type="button" aria-label="글자 작게">가−</button>
+    <button id="big" type="button" aria-label="글자 크게">가+</button>
+    <button id="rec" type="button">● 녹화</button>
+  </div>
+  <div id="saved" class="hide"><div class="card">
+    <video id="preview" controls playsinline></video>
+    <div class="btns"><a id="dl" class="p" download>영상 저장</a><button id="share" type="button">공유·사진첩</button><button id="close" type="button">닫기</button></div>
+    <p class="note">아이폰은 「공유·사진첩」 → 「비디오 저장」을 누르면 사진첩에 들어가요.</p>
+  </div></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='ryusabu-prompter';
+const def={script:'',size:40,speed:6,height:40,dim:55,mirror:true,flip:false,count3:true};
+let S=def;
+try{S=Object.assign({},def,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+const ta=$('script'),fields=['size','speed','height','dim'],toggles=['mirror','flip','count3'];
+ta.value=S.script;
+const showCount=()=>{$('count').textContent=ta.value.replace(/\s/g,'').length.toLocaleString()+'자 · 약 '+Math.max(1,Math.round(ta.value.replace(/\s/g,'').length/300))+'분 분량'};
+ta.addEventListener('input',()=>{S.script=ta.value;save();showCount()});showCount();
+$('clear').onclick=()=>{ta.value='';S.script='';save();showCount();ta.focus()};
+const unit={size:'px',speed:'',height:'%',dim:'%'};
+fields.forEach(f=>{const el=$(f);el.value=S[f];const u=()=>{$(f+'V').textContent=el.value+unit[f]};u();el.oninput=()=>{S[f]=+el.value;save();u()}});
+toggles.forEach(f=>{const el=$(f);el.checked=S[f];el.onchange=()=>{S[f]=el.checked;save()}});
+
+let stream=null,pos=0,playing=false,last=0,raf=0,idle=0;
+const band=$('band'),scroller=$('scroller'),txt=$('txt'),info=$('info'),bar=$('bar');
+
+function layout(){
+  band.style.height=S.height+'%';
+  band.style.setProperty('--dim',S.dim/100);
+  txt.style.fontSize=S.size+'px';
+  txt.classList.toggle('flip',S.flip);
+  $('cam').classList.toggle('mir',S.mirror);
+  const lineY=band.clientHeight*0.3;
+  $('mark').style.top=lineY+'px';
+  scroller.style.paddingTop=lineY+'px';
+  scroller.style.paddingBottom=band.clientHeight+'px';
+  draw();
+}
+function maxPos(){return Math.max(0,scroller.scrollHeight-band.clientHeight)}
+function draw(){pos=Math.min(Math.max(0,pos),maxPos());scroller.style.transform=`translateY(${-pos}px)`;
+  const p=maxPos()?Math.round(pos/maxPos()*100):0;info.textContent=`속도 ${S.speed} · ${p}%`}
+function tick(t){
+  if(playing){const dt=Math.min(.1,(t-last)/1000);pos+=S.speed*S.size*0.09*dt;if(pos>=maxPos()){pos=maxPos();setPlay(false)}draw()}
+  last=t;raf=requestAnimationFrame(tick)}
+function setPlay(v){playing=v;$('play').textContent=v?'⏸':'▶';wake();}
+function wake(){bar.classList.remove('fade');clearTimeout(idle);if(playing)idle=setTimeout(()=>bar.classList.add('fade'),2500)}
+
+let cdT=0;
+function startPlay(){
+  if(playing){setPlay(false);return}
+  if(!S.count3||pos>0){setPlay(true);return}
+  let n=3;const cd=$('cd');cd.classList.remove('hide');cd.textContent=n;clearInterval(cdT);
+  cdT=setInterval(()=>{n--;if(n<=0){clearInterval(cdT);cd.classList.add('hide');setPlay(true)}else cd.textContent=n},1000);
+}
+
+async function openCam(){
+  const nc=$('nocam');nc.classList.add('hide');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    nc.textContent='이 화면에서는 카메라를 쓸 수 없어요. 휴대폰의 사파리·크롬에서 이 주소를 직접 열어 주세요. (대본은 그대로 흐릅니다)';nc.classList.remove('hide');return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:true})
+  }catch(e){
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false})}
+    catch(e2){nc.textContent='카메라를 켜지 못했어요. 주소창 옆 설정에서 카메라 허용을 켜 주세요. (대본은 그대로 흐릅니다)';nc.classList.remove('hide');return}
+  }
+  $('cam').srcObject=stream;
+}
+function closeCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+
+$('start').onclick=async()=>{
+  txt.textContent=S.script.trim()||'대본을 먼저 붙여 넣어 주세요.';
+  $('setup').classList.add('hide');$('stage').classList.remove('hide');
+  pos=0;setPlay(false);layout();
+  try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch(e){}
+  try{if('wakeLock'in navigator)window._wl=await navigator.wakeLock.request('screen')}catch(e){}
+  await openCam();
+  cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick);
+};
+$('back').onclick=()=>{if(rec&&rec.state==='recording')rec.stop();setPlay(false);clearInterval(cdT);$('cd').classList.add('hide');cancelAnimationFrame(raf);closeCam();
+  try{window._wl&&window._wl.release()}catch(e){}try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  $('stage').classList.add('hide');$('setup').classList.remove('hide')};
+$('play').onclick=e=>{e.stopPropagation();startPlay()};
+$('top').onclick=e=>{e.stopPropagation();pos=0;draw();wake()};
+$('slow').onclick=e=>{e.stopPropagation();S.speed=Math.max(1,S.speed-1);save();$('speed').value=S.speed;$('speedV').textContent=S.speed;draw();wake()};
+$('fast').onclick=e=>{e.stopPropagation();S.speed=Math.min(20,S.speed+1);save();$('speed').value=S.speed;$('speedV').textContent=S.speed;draw();wake()};
+const resize=d=>{const r=maxPos()?pos/maxPos():0;S.size=Math.min(72,Math.max(20,S.size+d));save();$('size').value=S.size;$('sizeV').textContent=S.size+'px';layout();pos=r*maxPos();draw();wake()};
+$('small').onclick=e=>{e.stopPropagation();resize(-4)};
+$('big').onclick=e=>{e.stopPropagation();resize(4)};
+bar.addEventListener('click',e=>e.stopPropagation());
+
+// 화면 누르기·끌기
+let dragY=null,moved=false,wasPlaying=false;
+const stage=$('stage');
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('#bar,#saved'))return;dragY=e.clientY;moved=false;wasPlaying=playing;});
+stage.addEventListener('pointermove',e=>{if(dragY===null)return;const d=e.clientY-dragY;if(Math.abs(d)>6){moved=true;playing=false;pos-=d;dragY=e.clientY;draw()}});
+stage.addEventListener('pointerup',e=>{if(dragY===null)return;dragY=null;if(moved){if(wasPlaying)setPlay(true)}else startPlay();wake()});
+addEventListener('resize',()=>{if(!stage.classList.contains('hide'))layout()});
+addEventListener('keydown',e=>{if(stage.classList.contains('hide'))return;if(e.code==='Space'){e.preventDefault();startPlay()}if(e.key==='ArrowUp'){pos-=60;draw()}if(e.key==='ArrowDown'){pos+=60;draw()}});
+
+// 녹화
+let rec=null,chunks=[],recT=0,recStart=0,blob=null;
+function pickType(){const c=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'];for(const t of c)if(window.MediaRecorder&&MediaRecorder.isTypeSupported(t))return t;return ''}
+$('rec').onclick=e=>{e.stopPropagation();
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  if(!stream||!window.MediaRecorder){info.textContent='이 화면에서는 녹화가 안 돼요';return}
+  const type=pickType();chunks=[];
+  try{rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8e6}:{})}catch(err){rec=new MediaRecorder(stream)}
+  rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data)};
+  rec.onstop=()=>{clearInterval(recT);$('rec').classList.remove('on');$('rec').textContent='● 녹화';$('recdot').classList.add('hide');
+    blob=new Blob(chunks,{type:rec.mimeType||type||'video/mp4'});const url=URL.createObjectURL(blob);
+    const ext=/mp4/.test(blob.type)?'mp4':'webm';const d=new Date();
+    const name=`프롬프터_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.${ext}`;
+    $('preview').src=url;$('dl').href=url;$('dl').download=name;$('saved').dataset.name=name;$('saved').classList.remove('hide');setPlay(false)};
+  rec.start(1000);recStart=Date.now();$('rec').classList.add('on');$('rec').textContent='■ 멈춤';$('recdot').classList.remove('hide');
+  recT=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('recdot').textContent=`● 녹화 ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`},500);
+  if(!playing)startPlay();
+};
+$('share').onclick=async e=>{e.stopPropagation();if(!blob)return;
+  const f=new File([blob],$('saved').dataset.name,{type:blob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else $('dl').click()}catch(err){}};
+$('close').onclick=e=>{e.stopPropagation();$('saved').classList.add('hide');$('preview').pause()};
+$('saved').addEventListener('pointerdown',e=>e.stopPropagation());
+}
+</script>
+</body>
+</html>
