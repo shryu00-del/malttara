@@ -39,7 +39,7 @@ input[type=range]{width:44%;accent-color:var(--or)}
 .note{font-size:13px;color:var(--sub);margin-top:10px}
 .meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px;color:var(--sub)}
 #perm .pv{display:flex;gap:14px;align-items:center;margin-top:12px}
-#pvw{width:96px;height:128px;border-radius:12px;background:#000;object-fit:cover;flex:none;transform:scaleX(-1)}
+#pvw{width:110px;height:140px;border-radius:12px;background:#000;object-fit:contain;flex:none;transform:scaleX(-1)}
 .st{font-size:15px;line-height:1.7}
 .st b{font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 #lvl{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px;width:140px}
@@ -52,9 +52,13 @@ input[type=range]{width:44%;accent-color:var(--or)}
 
 /* 리허설 화면 */
 #stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none}
-#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .8s}
-#cam.mir{transform:scaleX(-1)}
-#cam.talk{filter:brightness(.45) blur(3px) saturate(.7)}
+#cam{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+#view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:filter .8s;background:#000}
+#view.mir{transform:scaleX(-1)}
+#view.talk{filter:brightness(.45) blur(3px) saturate(.7)}
+#res{font-size:13px;color:var(--sub);margin-top:4px}
+.seg{display:flex;gap:8px;margin:0 0 12px}.seg button{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}.seg button.on{background:var(--or2);color:#fff;border-color:var(--or2)}
+@media(orientation:landscape){#band{height:46%}}
 #band{position:absolute;left:0;right:0;top:0;height:50%;overflow:hidden;background:rgba(18,12,8,var(--dim,.72));border-bottom:1px solid rgba(240,122,53,.35)}
 #scroller{position:absolute;left:0;right:0;top:0;padding:0 7vw;will-change:transform}
 #txt{color:#fff;font-weight:700;line-height:1.5;letter-spacing:-.01em;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;text-shadow:0 1px 2px #000}
@@ -93,11 +97,12 @@ input[type=range]{width:44%;accent-color:var(--or)}
   <p class="lead">세로 쇼츠 리허설용. 말하는 동안 위쪽 반의 대본이 흐르고, ▶를 누르면 녹화도 같이 됩니다.</p>
 
   <div class="card" id="perm">
-    <h2>① 카메라·마이크 켜기</h2>
+    <h2>① 방향 고르고 카메라·마이크 켜기</h2>
+    <div class="seg" id="orient"><button type="button" data-o="v">세로 · 쇼츠 9:16</button><button type="button" data-o="h">가로 · 16:9</button></div>
     <button class="go" id="allow" type="button">카메라·마이크 켜기</button>
     <div class="pv">
       <video id="pvw" playsinline autoplay muted></video>
-      <div class="st"><div id="stCam">카메라 · <b>아직 안 켬</b></div><div id="stMic">마이크 · <b>아직 안 켬</b></div><div id="lvl"><i></i></div><small class="note" id="stTip">아무 말이나 해 보세요. 초록 막대가 움직이면 마이크가 된 거예요.</small></div>
+      <div class="st"><div id="stCam">카메라 · <b>아직 안 켬</b></div><div id="stMic">마이크 · <b>아직 안 켬</b></div><div id="lvl"><i></i></div><div id="res"></div><small class="note" id="stTip">아무 말이나 해 보세요. 초록 막대가 움직이면 마이크가 된 거예요.</small></div>
     </div>
   </div>
 
@@ -130,6 +135,7 @@ input[type=range]{width:44%;accent-color:var(--or)}
 
 <section id="stage" class="hide">
   <video id="cam" playsinline autoplay muted></video>
+  <canvas id="view"></canvas>
   <div id="band"><div id="scroller"><div id="txt"></div></div><div id="mark"></div></div>
   <div id="cd" class="hide"></div>
   <div id="dock">
@@ -156,7 +162,7 @@ input[type=range]{width:44%;accent-color:var(--or)}
 {
 const $=id=>document.getElementById(id);
 const KEY='ryusabu-prompter2';
-const def={script:'',size:38,pace:6,dim:72,mirror:true,vad:true,autorec:true,talkdim:true,sr:false};
+const def={orient:'v',script:'',size:38,pace:6,dim:72,mirror:true,vad:true,autorec:true,talkdim:true,sr:false};
 let S=Object.assign({},def);
 try{const old=JSON.parse(localStorage.getItem('ryusabu-prompter')||'{}');if(old.script)S.script=old.script;
   const o=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in def)if(k in o)S[k]=o[k]}catch(e){}
@@ -181,13 +187,16 @@ async function allow(){
   try{if(!actx&&(window.AudioContext||window.webkitAudioContext))actx=new(window.AudioContext||window.webkitAudioContext)();actx&&actx.resume()}catch(e){}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setSt('stCam','카메라',false,'이 화면에선 못 씀');$('stTip').textContent='사파리·크롬·삼성인터넷에서 주소를 직접 열어 주세요.';return}
   if(stream)stream.getTracks().forEach(t=>t.stop());
-  const v={facingMode:'user',width:{ideal:1080},height:{ideal:1920},aspectRatio:{ideal:9/16}};
+  const vert=S.orient==='v',L=1920,Sh=1080;
+  const v={facingMode:'user',width:{ideal:vert?Sh:L},height:{ideal:vert?L:Sh}};
   const a={echoCancellation:true,noiseSuppression:true};
   try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:a})}
   catch(e){
     try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});setSt('stMic','마이크',false,'막힘')}
     catch(e2){stream=null}
   }
+  // 방향이 안 맞게 오면 반대로 한 번 더 요청해 맞는 쪽을 씀
+  if(stream){const d=await dims(stream);if(d&&(d.h>d.w)!==vert){try{const vt=stream.getVideoTracks()[0];await vt.applyConstraints({width:{ideal:vert?L:Sh},height:{ideal:vert?Sh:L}});const d2=await dims(stream);if(d2&&(d2.h>d2.w)!==vert)await vt.applyConstraints({width:{ideal:vert?Sh:L},height:{ideal:vert?L:Sh}})}catch(e){}}}
   if(!stream){
     const st=await permState('camera');
     setSt('stCam','카메라',false,st==='denied'?'막힘 (전에 거부함)':'켜지 못함');setSt('stMic','마이크',false,'켜지 못함');
@@ -195,6 +204,7 @@ async function allow(){
     $('allow').textContent='다시 켜기';return;
   }
   $('pvw').srcObject=stream;$('cam').srcObject=stream;
+  dims(stream).then(d=>{if(d)$('res').textContent=`카메라 ${d.w}×${d.h} → 녹화 ${outW(d)}×${outH(d)} (${S.orient==='v'?'세로':'가로'})`});
   setSt('stCam','카메라',true,'켜짐 ✓');
   const hasMic=stream.getAudioTracks().length>0;
   if(hasMic){setSt('stMic','마이크',true,'켜짐 ✓');$('stTip').textContent='아무 말이나 해 보세요. 초록 막대가 움직이면 마이크가 된 거예요.'}
@@ -207,11 +217,13 @@ async function allow(){
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 }
 $('allow').onclick=allow;
+const orientUI=()=>document.querySelectorAll('#orient button').forEach(b=>b.classList.toggle('on',b.dataset.o===S.orient));orientUI();
+document.querySelectorAll('#orient button').forEach(b=>b.onclick=()=>{S.orient=b.dataset.o;save();orientUI();if(stream)allow()});
 let floor=0.01;
 function level(){if(!an)return 0;an.getFloatTimeDomainData(abuf);let q=0;for(let i=0;i<abuf.length;i++)q+=abuf[i]*abuf[i];return Math.sqrt(q/abuf.length)}
 
 // 대본 낱말·글자 위치
-const band=$('band'),scroller=$('scroller'),txt=$('txt'),bar=$('bar'),cam=$('cam');
+const band=$('band'),scroller=$('scroller'),txt=$('txt'),bar=$('bar'),cam=$('cam'),view=$('view'),vctx=view.getContext('2d');
 let words=[],norm='',n2w=[],wStart=[],cur=0,cp=0;
 const clean=t=>t.toLowerCase().replace(/[^0-9a-z가-힣]/g,'');
 function buildWords(text){
@@ -226,7 +238,7 @@ function buildWords(text){
 }
 const lineY=()=>band.clientHeight*0.5;
 function layout(){
-  band.style.setProperty('--dim',S.dim/100);txt.style.fontSize=S.size+'px';cam.classList.toggle('mir',S.mirror);
+  band.style.setProperty('--dim',S.dim/100);txt.style.fontSize=S.size+'px';view.classList.toggle('mir',S.mirror);
   $('mark').style.top=lineY()+'px';scroller.style.paddingTop=lineY()+'px';scroller.style.paddingBottom=band.clientHeight+'px';
 }
 const maxPos=()=>Math.max(0,scroller.scrollHeight-band.clientHeight);
@@ -237,6 +249,20 @@ function setCur(i){i=Math.max(0,Math.min(i,words.length));if(i!==cur||!words.len
 function markAll(){words.forEach((w,k)=>{w.classList.toggle('done',k<cur);w.classList.toggle('next',k===cur)});target=wordPos(cur)}
 function syncFromPos(){let i=0;const y=pos+lineY();while(i<words.length-1&&words[i].offsetTop+words[i].offsetHeight<y)i++;cur=i;cp=wStart[i]||0;markAll();target=pos}
 
+
+// 카메라 실제 크기, 녹화 크기(고른 비율로 가운데 자르기), 매 프레임 그리기
+function dims(st){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=st;let done=false;
+  const fin=()=>{if(done)return;done=true;const r=v.videoWidth?{w:v.videoWidth,h:v.videoHeight}:null;v.srcObject=null;res(r)};
+  v.onloadedmetadata=()=>setTimeout(fin,150);v.play&&v.play().catch(()=>{});setTimeout(fin,2500)})}
+const ratio=()=>S.orient==='v'?9/16:16/9;
+function crop(w,h){const r=ratio();return w/h>r?{cw:Math.round(h*r),ch:h}:{cw:w,ch:Math.round(w/r)}}
+function outW(d){const c=crop(d.w,d.h),sc=Math.min(1,1080/Math.min(c.cw,c.ch));return Math.round(c.cw*sc/2)*2}
+function outH(d){const c=crop(d.w,d.h),sc=Math.min(1,1080/Math.min(c.cw,c.ch));return Math.round(c.ch*sc/2)*2}
+let outStream=null;
+function sizeView(){const w=cam.videoWidth||1080,h=cam.videoHeight||1920,d={w,h};const W=outW(d),H=outH(d);if(view.width!==W||view.height!==H){view.width=W;view.height=H}}
+function paint(){const w=cam.videoWidth,h=cam.videoHeight;if(!w||!h)return;
+  if(view.width!==outW({w,h})||view.height!==outH({w,h}))sizeView();
+  const c=crop(w,h);try{vctx.drawImage(cam,(w-c.cw)/2,(h-c.ch)/2,c.cw,c.ch,0,0,view.width,view.height)}catch(e){}}
 // 흐르기: 말하는 동안 글자 단위로 앞으로
 let playing=false,last=0,raf=0,idle=0,heardAt=-1e9;
 function tick(t){
@@ -245,7 +271,8 @@ function tick(t){
   const speaking=now-heardAt<400;
   if(playing&&(!S.vad||!an||speaking)){cp=Math.min(norm.length,cp+S.pace*dt);const i=cp>=norm.length?words.length:n2w[Math.floor(cp)];if(i!==cur)setCur(i)}
   if(Math.abs(target-pos)>.5){pos+=(target-pos)*Math.min(1,dt*5);draw()}
-  cam.classList.toggle('talk',S.talkdim&&playing&&an&&now-heardAt<3000);
+  view.classList.toggle('talk',!!(S.talkdim&&playing&&an&&now-heardAt<3000));
+  paint();
   if(recOn())$('recchip').textContent=(rec.state==='paused'?'⏸ 녹화 멈춤 ':'● 녹화 ')+mmss(recMs+(rec.state==='recording'?now-recFrom:0));
   raf=requestAnimationFrame(tick);
 }
@@ -299,7 +326,9 @@ function recStart(){
   if(recOn()){if(rec.state==='paused'){try{rec.resume();recFrom=performance.now()}catch(e){}}return}
   if(!window.MediaRecorder){msg('이 브라우저는 녹화가 안 돼요. 사파리·크롬·삼성인터넷 최신판으로 열어 주세요');return}
   const type=pickType();
-  try{rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:5e6}:{})}catch(e){try{rec=new MediaRecorder(stream)}catch(e2){msg('녹화를 시작하지 못했어요');return}}
+  let rs=stream;
+  try{if(view.captureStream){if(!outStream)outStream=view.captureStream(30);rs=new MediaStream([...outStream.getVideoTracks(),...stream.getAudioTracks()])}}catch(e){rs=stream}
+  try{rec=new MediaRecorder(rs,type?{mimeType:type,videoBitsPerSecond:8e6}:{})}catch(e){try{rec=new MediaRecorder(rs)}catch(e2){msg('녹화를 시작하지 못했어요');return}}
   const mime=(rec.mimeType||type||'video/mp4').split(';')[0];
   take={id:Date.now(),mime,name:fileName(/mp4/.test(mime)?'mp4':'webm'),done:false,size:0,ms:0};
   const tk=take,mine=[];mem=mine;let n=0;putTake(tk);
@@ -373,12 +402,13 @@ $('start').onclick=async()=>{
   buildWords(S.script.trim()||'대본을 먼저 붙여 넣어 주세요.');
   $('setup').classList.add('hide');$('stage').classList.remove('hide');$('saved').classList.add('hide');
   cam.srcObject=stream;cam.play&&cam.play().catch(()=>{});
+  await dims(stream);sizeView();
   pos=0;target=0;layout();markAll();draw();playing=false;$('play').textContent='▶';paceChip();
   msg(an?'':'마이크가 없어서 말과 상관없이 흘러요');
   try{if('wakeLock'in navigator)window._wl=await navigator.wakeLock.request('screen')}catch(e){}
   cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(tick);
 };
-$('back').onclick=e=>{e.stopPropagation();clearInterval(cdT);$('cd').classList.add('hide');setPlay(false);recStop();
+$('back').onclick=e=>{e.stopPropagation();if(outStream&&!recOn()){outStream.getTracks().forEach(t=>t.stop());outStream=null}clearInterval(cdT);$('cd').classList.add('hide');setPlay(false);recStop();
   cancelAnimationFrame(raf);try{window._wl&&window._wl.release()}catch(err){}
   $('saved').classList.add('hide');$('stage').classList.add('hide');$('setup').classList.remove('hide');setTimeout(refreshBox,800)};
 $('fin').onclick=e=>{e.stopPropagation();setPlay(false);recStop()};
