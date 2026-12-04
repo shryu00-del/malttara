@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="말따라">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#1E1712">
-<title>류사부 프롬프터</title>
+<title>말따라 프롬프터</title>
 <style>
 /* VOICE 차분한 리허설 도구 / IDEA 렌즈 바로 아래 위쪽 반이 대본 / PICTURE 세로 쇼츠 화면 전체가 내 얼굴
    COLOUR 크림·다크브라운·에르메스 오렌지 포인트 / TYPE 시스템 한글 글꼴, 대본은 굵고 크게
@@ -16,6 +22,18 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
 button,textarea,input{font:inherit;color:inherit}
 .hide{display:none!important}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mbtn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+#menu{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;justify-content:flex-end}
+#menu .sheet{width:min(420px,92vw);height:100%;overflow:auto;background:var(--bg);padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));box-shadow:-8px 0 30px #0004}
+#menu h2{display:flex;justify-content:space-between;align-items:center}
+.mi{display:block;width:100%;text-align:left;min-height:52px;padding:10px 14px;margin-bottom:8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:16px}
+.mi small{display:block;color:var(--sub);font-size:13px}
+.sc{display:flex;gap:6px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.sc .nm{flex:1;font-size:15px;overflow:hidden}.sc .nm small{display:block;color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;cursor:pointer}
+.sc button.p{background:var(--or2);color:#fff;border:0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3B2A20;color:#F3E9DC;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 #setup{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom))}
 h1{font-size:30px;line-height:1.1;margin:8px 0 4px}
@@ -93,8 +111,9 @@ input[type=range]{width:44%;accent-color:var(--or)}
 <body>
 
 <section id="setup">
-  <h1>류사부 프롬프터</h1>
-  <p class="lead">세로 쇼츠 리허설용. 말하는 동안 위쪽 반의 대본이 흐르고, ▶를 누르면 녹화도 같이 됩니다.</p>
+  <div class="head"><h1>말따라 프롬프터</h1><button id="menuBtn" class="mbtn" type="button" aria-label="메뉴">☰ 메뉴</button></div>
+  <p class="lead">말하는 동안 렌즈 바로 아래에서 대본이 따라 흐르고, ▶를 누르면 녹화도 같이 됩니다.</p>
+  <div class="card hide" id="installCard"><b>📲 앱으로 설치하면 더 편해요</b><p class="note" id="installTip" style="margin:6px 0 10px"></p><div style="display:flex;gap:8px"><button class="go" id="installBtn" type="button" style="min-height:48px;font-size:16px">설치하기</button><button class="ghost" id="installNo" type="button">나중에</button></div></div>
 
   <div class="card" id="perm">
     <h2>① 방향 고르고 카메라·마이크 켜기</h2>
@@ -109,7 +128,7 @@ input[type=range]{width:44%;accent-color:var(--or)}
   <div class="card">
     <label class="t" for="script">대본</label>
     <textarea id="script" placeholder="여기에 대본을 붙여 넣으세요.&#10;&#10;빈 줄을 넣으면 문단이 나뉘어 읽기 편해요."></textarea>
-    <div class="meta"><span id="count">0자</span><button class="ghost" id="clear" type="button">지우기</button></div>
+    <div class="meta"><span id="count">0자</span><span style="display:flex;gap:6px"><button class="ghost" id="loadBtn" type="button">불러오기</button><button class="ghost" id="keepBtn" type="button">보관</button><button class="ghost" id="clear" type="button">지우기</button></span></div>
   </div>
 
   <div class="card">
@@ -133,6 +152,21 @@ input[type=range]{width:44%;accent-color:var(--or)}
   </div>
 </section>
 
+
+<div id="menu" class="hide"><div class="sheet">
+  <h2>메뉴 <button class="ghost" id="menuClose" type="button">닫기</button></h2>
+  <button class="mi" id="mFile" type="button">📂 파일에서 대본 불러오기<small>텍스트(.txt)·워드(.docx)·자막(.srt)·마크다운(.md)</small></button>
+  <button class="mi" id="mPaste" type="button">📋 복사한 글 붙여넣기<small>카톡·메모·구글문서에서 복사한 대본을 바로</small></button>
+  <button class="mi" id="mKeep" type="button">💾 지금 대본 보관하기<small>아래 「내 대본」에 저장돼요</small></button>
+  <h2 style="margin-top:18px">내 대본</h2>
+  <div id="scripts"><p class="note">보관한 대본이 없어요.</p></div>
+  <h2 style="margin-top:18px">앱</h2>
+  <button class="mi" id="mInstall" type="button">📲 홈 화면에 앱으로 설치<small id="mInstallTip">아이콘으로 바로 열리고, 인터넷 없이도 열려요</small></button>
+  <button class="mi" id="mBox" type="button">🎬 녹화 보관함 보기</button>
+  <p class="note">대본과 녹화는 이 휴대폰 안에만 저장되고 어디로도 보내지 않아요.</p>
+</div></div>
+<input type="file" id="fileIn" accept=".txt,.md,.srt,.vtt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hide">
+<div id="toast" class="hide"></div>
 <section id="stage" class="hide">
   <video id="cam" playsinline autoplay muted></video>
   <canvas id="view"></canvas>
@@ -320,7 +354,7 @@ async function delTake(id){await tx('chunks','readwrite',s=>{const q=s.index('ta
 let rec=null,take=null,mem=[],chain=Promise.resolve(),recMs=0,recFrom=0;
 const recOn=()=>rec&&rec.state!=='inactive';
 function pickType(){if(!window.MediaRecorder)return '';const c=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'];for(const t of c){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
-function fileName(ext){const d=new Date(),p=n=>String(n).padStart(2,'0');return `리허설_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`}
+function fileName(ext){const d=new Date(),p=n=>String(n).padStart(2,'0');return `말따라_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`}
 function recStart(){
   if(!S.autorec||!stream)return;
   if(recOn()){if(rec.state==='paused'){try{rec.resume();recFrom=performance.now()}catch(e){}}return}
@@ -429,6 +463,67 @@ stage.addEventListener('pointermove',e=>{if(dragY===null)return;const d=e.client
 stage.addEventListener('pointerup',()=>{if(dragY===null)return;dragY=null;if(moved)syncFromPos();else startPlay();wake()});
 addEventListener('resize',()=>{if(!stage.classList.contains('hide')){layout();target=pos=wordPos(cur);draw()}});
 addEventListener('keydown',e=>{if(stage.classList.contains('hide'))return;if(e.code==='Space'){e.preventDefault();startPlay()}});
+// ===== 메뉴 · 대본 불러오기 · 내 대본 · 설치 =====
+function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hide'),2600)}
+function setScript(t,from){t=t.replace(/\r\n?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();ta.value=t;S.script=t;save();showCount();closeMenu();toast((from||'대본')+'을 불러왔어요 · '+t.replace(/\s/g,'').length.toLocaleString()+'자')}
+const openMenu=()=>{renderScripts();$('menu').classList.remove('hide')},closeMenu=()=>$('menu').classList.add('hide');
+$('menuBtn').onclick=openMenu;$('menuClose').onclick=closeMenu;$('loadBtn').onclick=openMenu;
+$('menu').addEventListener('click',e=>{if(e.target.id==='menu')closeMenu()});
+$('mFile').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{let t;
+    if(/\.docx$/i.test(f.name))t=await docxText(await f.arrayBuffer());
+    else{t=await f.text();if(/\.(srt|vtt)$/i.test(f.name))t=t.replace(/^WEBVTT.*$/m,'').split(/\n\s*\n/).map(b=>b.split('\n').filter(l=>l.trim()&&!/^\d+$/.test(l.trim())&&!/-->/.test(l)).join(' ')).filter(Boolean).join('\n');
+      if(/\.md$/i.test(f.name))t=t.replace(/^#+\s*/gm,'').replace(/\*\*|__/g,'')}
+    if(!t||!t.trim()){toast('파일에서 글을 찾지 못했어요');return}
+    setScript(t,'「'+f.name.replace(/\.[^.]+$/,'')+'」')
+  }catch(err){toast('이 파일은 못 읽었어요. 글을 복사해서 붙여넣기로 해 주세요')}};
+$('mPaste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t&&t.trim())setScript(t,'복사한 글');else toast('복사된 글이 없어요')}catch(e){closeMenu();ta.focus();toast('대본 칸을 길게 눌러 「붙여넣기」를 해 주세요')}};
+// 워드(.docx) 읽기: 압축을 풀어 word/document.xml의 글만 꺼냄
+async function docxText(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw 0;let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);const dec=new TextDecoder();
+  for(let k=0;k<n;k++){const method=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    const name=dec.decode(u.subarray(p+46,p+46+nl));
+    if(name==='word/document.xml'){const ds=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true);let data=u.subarray(ds,ds+cs);
+      if(method===8){const st=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));data=new Uint8Array(await new Response(st).arrayBuffer())}
+      const x=dec.decode(data).replace(/<w:tab\/>/g,' ').replace(/<w:br[^>]*\/>/g,'\n').replace(/<\/w:p>/g,'\n').replace(/<[^>]+>/g,'');
+      return x.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&')}
+    p+=46+nl+xl+cl}
+  throw 0}
+// 내 대본(이 휴대폰에만)
+const SK='malttara-scripts';
+const getS=()=>{try{return JSON.parse(localStorage.getItem(SK)||'[]')}catch(e){return []}};
+const putS=a=>{try{localStorage.setItem(SK,JSON.stringify(a))}catch(e){toast('저장 공간이 부족해요')}};
+function keep(){const t=ta.value.trim();if(!t){toast('대본 칸이 비어 있어요');return}
+  const a=getS(),title=t.split('\n').find(l=>l.trim()).trim().slice(0,30);const same=a.find(x=>x.text===t);
+  if(same){same.at=Date.now()}else a.unshift({id:Date.now(),title,text:t,at:Date.now()});putS(a.slice(0,100));renderScripts();toast('「'+title+'」 보관했어요')}
+$('mKeep').onclick=keep;$('keepBtn').onclick=keep;
+function renderScripts(){const box=$('scripts'),a=getS().sort((x,y)=>y.at-x.at);box.textContent='';
+  if(!a.length){const p=document.createElement('p');p.className='note';p.textContent='보관한 대본이 없어요. 「지금 대본 보관하기」를 누르면 여기에 쌓여요.';box.append(p);return}
+  for(const it of a){const row=document.createElement('div');row.className='sc';const nm=document.createElement('div');nm.className='nm';nm.textContent=it.title;
+    const sm=document.createElement('small');const d=new Date(it.at);sm.textContent=`${d.getMonth()+1}/${d.getDate()} · ${it.text.replace(/\s/g,'').length.toLocaleString()}자 · `+it.text.slice(0,40).replace(/\s+/g,' ');nm.append(sm);
+    const b1=document.createElement('button');b1.className='p';b1.textContent='불러오기';b1.onclick=()=>setScript(it.text,'「'+it.title+'」');
+    const b2=document.createElement('button');b2.textContent='지우기';let sure=false;b2.onclick=()=>{if(!sure){sure=true;b2.textContent='정말?';return}putS(getS().filter(x=>x.id!==it.id));renderScripts()};
+    row.append(nm,b1,b2);box.append(row)}}
+$('mBox').onclick=()=>{closeMenu();refreshBox().then(()=>{const b=$('box');if(b.classList.contains('hide'))toast('녹화한 영상이 아직 없어요');else b.scrollIntoView({behavior:'smooth'})})};
+// 설치
+const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone;
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isSamsung=/SamsungBrowser/i.test(navigator.userAgent);
+let deferred=null;
+const howTo=()=>isIOS?'사파리 아래 가운데 공유 버튼(□↑) → 「홈 화면에 추가」 → 「추가」를 누르세요. (아이폰은 사파리에서만 돼요)':isSamsung?'아래 메뉴(≡) → 「현재 페이지 추가」 → 「홈 화면」을 누르세요.':'오른쪽 위 ⋮ 메뉴 → 「앱 설치」 또는 「홈 화면에 추가」를 누르세요.';
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;showInstall()});
+async function install(){if(deferred){deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('installCard').classList.add('hide')}else toast(howTo())}
+function showInstall(){if(standalone)return;let no=0;try{no=+localStorage.getItem('malttara-noinstall')||0}catch(e){}
+  $('installTip').textContent=deferred?'누르면 바로 설치돼요. 홈 화면 아이콘으로 열고, 인터넷 없이도 열려요.':howTo();
+  if(Date.now()-no>7*864e5)$('installCard').classList.remove('hide')}
+$('installBtn').onclick=install;$('mInstall').onclick=()=>{closeMenu();install()};
+$('installNo').onclick=()=>{$('installCard').classList.add('hide');try{localStorage.setItem('malttara-noinstall',Date.now())}catch(e){}};
+if(standalone){$('mInstall').classList.add('hide')}else setTimeout(showInstall,600);
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 }
 </script>
 </body>
